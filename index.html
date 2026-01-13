@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>سجلاتي الإرشادية - الإصدار المستقر</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Tajawal', sans-serif; 
+            background-color: #f1f5f9; 
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* تحسين منطقة المحتوى القابل للتمرير */
+        #mainContainer {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 100px; /* مساحة لشريط التنقل */
+        }
+
+        .form-input { @apply w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-emerald-500 bg-white text-base mb-2 outline-none; }
+        .form-label { @apply block text-sm font-bold text-gray-700 mb-1 mt-4; }
+        
+        /* شريط التنقل السفلي المحسن */
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 75px;
+            background: white;
+            display: flex;
+            overflow-x: auto;
+            border-top: 1px solid #e2e8f0;
+            z-index: 50;
+            box-shadow: 0 -4px 10px rgba(0,0,0,0.05);
+        }
+
+        .nav-item {
+            flex: 0 0 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #94a3b8;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .nav-item.active {
+            color: #059669;
+            background-color: #ecfdf5;
+            font-weight: bold;
+        }
+
+        .section-header {
+            background-color: #064e3b;
+            color: white;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: bold;
+            text-align: center;
+            margin: 20px 0 10px 0;
+        }
+
+        /* منع اختفاء المودال خلف لوحة المفاتيح */
+        #formModal {
+            align-items: flex-end;
+        }
+        
+        .modal-content {
+            height: 90vh;
+            display: flex;
+            flex-direction: column;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 px-4 py-4 flex justify-between items-center shrink-0">
+        <div>
+            <h1 id="pageTitle" class="text-lg font-black text-emerald-900">سجل الحالة</h1>
+            <p id="recordCount" class="text-xs text-emerald-600 font-bold">جاري التحميل...</p>
+        </div>
+        <button onclick="openAddModal()" class="bg-emerald-600 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-md active:scale-95">
+            + إضافة
+        </button>
+    </header>
+
+    <!-- Search Bar -->
+    <div class="p-3 bg-gray-50 border-b shrink-0">
+        <input type="text" id="searchBar" oninput="renderRecords()" placeholder="بحث سريع..." 
+            class="w-full bg-white border border-gray-300 rounded-xl py-2 px-4 text-sm focus:border-emerald-500 outline-none">
+    </div>
+
+    <!-- Main List View -->
+    <main id="mainContainer">
+        <div id="recordsGrid" class="p-4 space-y-3"></div>
+        <div id="emptyState" class="hidden py-20 text-center text-gray-400">
+            <span class="text-5xl block mb-2">📂</span>
+            <p>لا توجد بيانات حالياً</p>
+        </div>
+    </main>
+
+    <!-- Navigation -->
+    <nav class="bottom-nav" id="tabsContainer"></nav>
+
+    <!-- Modal -->
+    <div id="formModal" class="fixed inset-0 bg-black/50 z-[100] hidden flex">
+        <div class="bg-white w-full modal-content rounded-t-[30px] shadow-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b flex justify-between items-center bg-gray-50">
+                <h3 id="modalTitle" class="font-bold text-gray-800">إضافة سجل</h3>
+                <button onclick="closeModal()" class="w-8 h-8 flex items-center justify-center bg-gray-200 rounded-full text-gray-600">✕</button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-6 bg-white">
+                <form id="recordForm" onsubmit="return false;">
+                    <input type="hidden" id="editId">
+                    <div id="dynamicFields"></div>
+                </form>
+            </div>
+
+            <div class="p-4 border-t bg-gray-50 flex gap-2">
+                <button onclick="closeModal()" class="flex-1 py-3 text-gray-500 font-bold">إلغاء</button>
+                <button onclick="saveRecord()" class="flex-[2] py-3 bg-emerald-600 text-white rounded-xl font-bold shadow-lg">حفظ</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const TABS = [
+            { id: 1, name: "سجل الحالة", icon: "📋" },
+            { id: 2, name: "مفتاح الحالة", icon: "🔑" },
+            { id: 3, name: "المتفوقين", icon: "⭐" },
+            { id: 4, name: "المتأخرين", icon: "📉" },
+            { id: 5, name: "الغائبين", icon: "🚫" },
+            { id: 6, name: "الحالة الصحية", icon: "🏥" },
+            { id: 7, name: "فاقدي الوالدين", icon: "🤲" },
+            { id: 8, name: "الإرشاد", icon: "👥" },
+            { id: 9, name: "الخطة السنوية", icon: "📅" },
+            { id: 10, name: "الخطة اليومية", icon: "📝" },
+            { id: 11, name: "النشاط اليومي", icon: "⚡" },
+            { id: 12, name: "الفعاليات", icon: "📂" }
+        ];
+
+        let activeTabId = 1;
+        let records = JSON.parse(localStorage.getItem('guidance_mobile_v1')) || [];
+
+        function init() {
+            const container = document.getElementById('tabsContainer');
+            container.innerHTML = TABS.map(tab => `
+                <div onclick="changeTab(${tab.id})" class="nav-item ${activeTabId === tab.id ? 'active' : ''}" id="tab${tab.id}">
+                    <span class="text-xl">${tab.icon}</span>
+                    <span class="text-[10px] mt-1">${tab.name}</span>
+                </div>
+            `).join('');
+            renderRecords();
+        }
+
+        function changeTab(id) {
+            activeTabId = id;
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tab${id}`).classList.add('active');
+            document.getElementById('pageTitle').innerText = TABS.find(t=>t.id === id).name;
+            renderRecords();
+            document.getElementById('mainContainer').scrollTop = 0;
+        }
+
+        function generateFields(existingData = {}) {
+            const container = document.getElementById('dynamicFields');
+            const v = (k) => existingData[k] || '';
+            const inp = (l, n, t='text') => `<label class="form-label">${l}</label><input type="${t}" name="${n}" value="${v(n)}" class="form-input">`;
+            const area = (l, n) => `<label class="form-label">${l}</label><textarea name="${n}" rows="3" class="form-input">${v(n)}</textarea>`;
+            const head = (t) => `<div class="section-header">${t}</div>`;
+            const sel = (l, n, opts) => `<label class="form-label">${l}</label><select name="${n}" class="form-input">${opts.map(o => `<option value="${o}" ${v(n)==o?'selected':''}>${o}</option>`).join('')}</select>`;
+            const file = (l, n, cap=false) => `<label class="form-label">${l}</label><input type="file" name="${n}" ${cap ? 'capture="user"' : ''} accept="image/*,application/pdf" class="form-input p-2 text-xs">`;
+
+            let html = '';
+            switch(activeTabId) {
+                case 1: // سجل الحالة
+                    html = `
+                        ${head('1- معلومات عن الهوية')}
+                        ${inp('أ- رمز الطالب', 'student_code')}
+                        ${inp('ب- تاريخ الولادة', 'dob', 'date')}
+                        ${inp('ت- رمز ولي الأمر', 'guardian_code')}
+                        ${inp('ث- المهنة', 'profession')}
+                        ${inp('ج- عدد أفراد الأسرة', 'family_count', 'number')}
+                        ${inp('ح- عدد الإخوة', 'siblings_count', 'number')}
+                        ${inp('خ- ترتيبه بين إخوته', 'order')}
+                        ${sel('د- يعيش الطالب مع', 'lives_with', ['الوالدين', 'الوالد', 'الوالدة', 'أخرى'])}
+                        ${head('2- تسجيل الحالة')}
+                        ${inp('تاريخ تسجيل الحالة', 'reg_date', 'date')}
+                        ${sel('أ- مصدر الحالة', 'source', ['ذاتية', 'الأسرة', 'المدير', 'المعلم', 'المرشد', 'آخرون'])}
+                        ${head('3- نوع الحالة')}
+                        ${sel('النوع', 'case_type', ['نفسية', 'تربوية', 'سوء تكيف اجتماعية', 'سوء تكيف أسري', 'صحية', 'مادية (اقتصادية)'])}
+                        ${head('4- تاريخ مراجعات الطالب')}
+                        ${inp('المرة الأولى', 'visit_1', 'date')}
+                        ${inp('المرة الثانية', 'visit_2', 'date')}
+                        ${inp('المرة الثالثة', 'visit_3', 'date')}
+                        ${inp('المرة الرابعة', 'visit_4', 'date')}
+                        ${head('5- الحالة')}
+                        ${inp('أ- تاريخ الحالة الأولى', 'initial_date', 'date')}
+                        ${area('ب- موجز عنها', 'summary')}
+                        ${head('6- البرنامج العلاجي')}
+                        ${area('أ- الهدف', 'goal')}
+                        ${area('ب- الإجراءات الإرشادية', 'procedures')}
+                        ${head('7- المتابعة')}
+                        ${area('أ- ملاحظات التطور', 'follow_up')}
+                        ${inp('ب- اليوم والتاريخ', 'follow_date')}
+                        ${head('8- الإنهاء')}
+                        ${inp('أ- تاريخ انتهاء الحالة', 'end_date', 'date')}
+                        ${inp('ب- عدد الجلسات', 'total_sessions')}
+                    `;
+                    break;
+                case 2: // مفتاح الحالة
+                    html = `${head('سجل مفتاح الحالة')}
+                        ${inp('1- الرمز', 'code')}
+                        ${inp('2- اسم الطالب', 'student_name')}
+                        ${inp('3- الصف والشعبة', 'class_section')}
+                        ${inp('4- نوع الحالة', 'case_type')}
+                        ${inp('5- تاريخ المراجعة', 'review_date', 'date')}
+                        ${area('6- الملاحظات', 'notes')}`;
+                    break;
+                case 3: // المتفوقين
+                    html = `${head('سجل المتفوقين والموهوبين')}
+                        ${inp('1- اسم الطالب', 'student_name')}
+                        ${file('2- صورة الطالب (كاميرا)', 'img_cam', true)}
+                        ${file('أو رفع صورة من الجهاز', 'img_up')}
+                        ${inp('3- الصف والشعبة', 'class_section')}
+                        ${inp('4- العنوان', 'address')}
+                        ${inp('5- نوع الموهبة', 'talent_type')}
+                        ${area('6- الخدمات المقدمة', 'services')}
+                        ${area('7- التوجيه المهني', 'career')}
+                        ${area('8- المشكلات', 'problems')}
+                        ${area('9- السلوك التوافقي', 'behavior')}
+                        ${area('10- الإجراءات', 'actions')}
+                        ${area('11- التقويم', 'evaluation')}`;
+                    break;
+                case 4: // المتأخرين
+                    html = `${head('سجل التأخر الدراسي')}
+                        ${inp('1- اسم الطالب', 'student_name')}
+                        ${inp('2- الصف والشعبة', 'class_section')}
+                        ${inp('3- نوع التأخر', 'delay_type')}
+                        ${area('4- سبب التأخر', 'delay_reason')}
+                        ${area('5- الإجراءات', 'actions')}
+                        ${area('6- التقويم', 'evaluation')}`;
+                    break;
+                case 5: // الغائبين
+                    html = `${head('سجل الغائبين')}
+                        ${inp('1- اسم الطالب', 'student_name')}
+                        ${inp('2- الصف والشعبة', 'class_section')}
+                        ${sel('3- نوع الغياب', 'abs_type', ['غياب', 'غياب بعذر', 'بدون عذر', 'هروب', 'تأخر'])}
+                        ${area('4- سبب الغياب', 'abs_reason')}
+                        ${area('5- الإجراءات', 'actions')}
+                        ${area('6- التقويم', 'evaluation')}`;
+                    break;
+                case 6: // الحالة الصحية
+                    html = `${head('سجل الحالة الصحية')}
+                        ${inp('1- اسم الطالب', 'student_name')}
+                        ${file('2- صورة (كاميرا)', 'img_cam', true)}
+                        ${inp('3- الصف والشعبة', 'class_section')}
+                        ${inp('4- العنوان', 'address')}
+                        ${inp('5- الهاتف', 'phone')}
+                        ${inp('6- نوع المرض', 'disease')}
+                        ${area('7- مدى التطور والتأثير', 'impact')}
+                        ${area('8- الإجراءات', 'actions')}
+                        ${area('9- التقويم', 'evaluation')}`;
+                    break;
+                case 7: // فاقدي الوالدين
+                    html = `${head('فاقدي أحد الوالدين أو كليهما')}
+                        ${inp('1- اسم الطالب', 'student_name')}
+                        ${file('2- صورة الطالب', 'img_up')}
+                        ${inp('3- الصف والشعبة', 'class_section')}
+                        ${inp('4- العنوان', 'address')}
+                        ${sel('5- نوع الفقدان', 'loss', ['طلاق', 'وفاة', 'هجر', 'استشهاد', 'أخرى'])}
+                        ${inp('6- الطالب يعيش مع', 'lives')}
+                        ${inp('7- ولي الأمر', 'guardian')}
+                        ${inp('8- المستوى قبل الفقدان', 'lvl_pre')}
+                        ${inp('9- المستوى بعد الفقدان', 'lvl_post')}
+                        ${area('10- سلوك الطالب', 'behavior')}
+                        ${area('11- الإجراءات', 'actions')}
+                        ${area('12- التقويم', 'evaluation')}`;
+                    break;
+                case 8: // الإرشاد
+                    html = `${head('سجل الإرشاد الفردي والجمعي')}
+                        ${inp('1- عنوان الجلسة', 'title')}
+                        ${area('2- الهدف العام', 'g_goal')}
+                        ${area('3- الأهداف الخاصة', 's_goals')}
+                        ${area('4- الأنشطة والاستراتيجيات', 'activity')}
+                        ${inp('5- المستفيد', 'beneficiary')}
+                        ${inp('6- تاريخ الجلسة', 'date', 'date')}
+                        ${area('7- التقويم', 'evaluation')}`;
+                    break;
+                case 9: // الخطة السنوية
+                    html = head('الخطة السنوية');
+                    ['أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول', 'كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار'].forEach(m => {
+                        html += inp(`شهر ${m}`, `month_${m}`);
+                    });
+                    html += head('إضافة ملف');
+                    html += file('رفع ملف أو صورة الخطة', 'plan_file');
+                    break;
+                case 10: case 11: // يومية ونشاط
+                    const label = activeTabId === 10 ? 'الخطة اليومية' : 'النشاط اليومي';
+                    html = `${head(label)}
+                        ${inp('اليوم', 'day')}
+                        ${inp('التاريخ', 'date', 'date')}
+                        ${area('النشاط', 'activity')}
+                        ${activeTabId === 10 ? area('الهدف', 'goal') : ''}
+                        ${area('الإجراءات', 'actions')}
+                        ${inp('الوقت', 'time', 'time')}
+                        ${inp('المسؤول', 'owner')}`;
+                    break;
+                case 12: // فعاليات
+                    html = `${head('سجل الفعاليات')}
+                        ${file('1- التقرير الفصلي', 'rep_1')}
+                        ${file('2- البحث السنوي', 'rep_2')}
+                        ${file('3- تقارير أخرى', 'rep_3')}`;
+                    break;
+            }
+            container.innerHTML = html;
+        }
+
+        function renderRecords() {
+            const grid = document.getElementById('recordsGrid');
+            const search = document.getElementById('searchBar').value.toLowerCase();
+            const filtered = records.filter(r => r.tabId === activeTabId && JSON.stringify(r.data).toLowerCase().includes(search));
+
+            document.getElementById('recordCount').innerText = `${filtered.length} سجلات`;
+            
+            if (filtered.length === 0) {
+                grid.innerHTML = '';
+                document.getElementById('emptyState').classList.remove('hidden');
+                return;
+            }
+            document.getElementById('emptyState').classList.add('hidden');
+
+            grid.innerHTML = filtered.map(r => `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-200">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="flex-1">
+                            <h4 class="font-bold text-emerald-900 truncate">${r.data.student_name || r.data.title || r.data.day || 'سجل جديد'}</h4>
+                            <p class="text-[10px] text-gray-400">${r.data.class_section || r.data.date || 'بدون تاريخ'}</p>
+                        </div>
+                        <span class="text-xl">${TABS.find(t=>t.id===activeTabId).icon}</span>
+                    </div>
+                    <div class="flex gap-2 mt-4 pt-3 border-t border-gray-50">
+                        <button onclick="editRecord(${r.id})" class="flex-1 py-2 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold">تعديل</button>
+                        <button onclick="deleteRecord(${r.id})" class="py-2 px-3 bg-red-50 text-red-500 rounded-lg text-xs font-bold">حذف</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function saveRecord() {
+            const form = document.getElementById('recordForm');
+            const data = Object.fromEntries(new FormData(form).entries());
+            const editId = document.getElementById('editId').value;
+
+            if (editId) {
+                const idx = records.findIndex(r => r.id == editId);
+                records[idx].data = data;
+            } else {
+                records.push({ id: Date.now(), tabId: activeTabId, data });
+            }
+
+            localStorage.setItem('guidance_mobile_v1', JSON.stringify(records));
+            closeModal();
+            renderRecords();
+        }
+
+        function editRecord(id) {
+            const record = records.find(r => r.id === id);
+            document.getElementById('editId').value = record.id;
+            document.getElementById('modalTitle').innerText = "تعديل السجل";
+            generateFields(record.data);
+            document.getElementById('formModal').classList.remove('hidden');
+        }
+
+        function deleteRecord(id) {
+            if (confirm('حذف هذا السجل نهائياً؟')) {
+                records = records.filter(r => r.id !== id);
+                localStorage.setItem('guidance_mobile_v1', JSON.stringify(records));
+                renderRecords();
+            }
+        }
+
+        function openAddModal() {
+            document.getElementById('editId').value = '';
+            document.getElementById('modalTitle').innerText = "إضافة جديد";
+            generateFields();
+            document.getElementById('formModal').classList.remove('hidden');
+        }
+
+        function closeModal() { document.getElementById('formModal').classList.add('hidden'); }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
